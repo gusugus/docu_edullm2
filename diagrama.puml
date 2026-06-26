@@ -1,0 +1,85 @@
+@startuml
+!theme plain
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam rectangle {
+  BorderColor #2E4057
+  BackgroundColor #F0F4F8
+  RoundCorner 10
+}
+skinparam database {
+  BorderColor #1B6B4A
+  BackgroundColor #E8F5E9
+  RoundCorner 10
+}
+skinparam cloud {
+  BorderColor #1565C0
+  BackgroundColor #E3F2FD
+}
+skinparam actor {
+  BorderColor #6A1B9A
+  BackgroundColor #F3E5F5
+}
+skinparam arrow {
+  Color #555555
+  Thickness 2
+}
+skinparam note {
+  BackgroundColor #FFF9C4
+  BorderColor #F9A825
+}
+
+actor "Admin Frontend\n:8001" as AdminF
+actor "Profesor Frontend\n:8002" as ProfeF
+actor "Estudiante Frontend\n:8003" as EstF
+
+cloud "GATEWAY\nSpring Cloud Gateway\n:8085" as GW
+
+rectangle "Auth MS\nJava/Spring Boot\n:8081" as Auth
+rectangle "Admin Back\nNode/Express\n:8002" as AdminB
+rectangle "Profesor Back\nNode/Express\n:8082" as ProfeB
+rectangle "Estudiante Back\nNode/Express\n:8003" as EstB
+rectangle "Prompting MS\nFlask + Socket.IO\n:8000" as Prompt
+rectangle "RAG API\nFastAPI\n:8000" as Rag
+rectangle "llama.cpp / LLM\n:8080" as LLM
+
+database "PostgreSQL\n:5432\nedu_llm (comun)" as PG
+database "Qdrant\n:6333\nrag_biologia" as Qdrant
+database "SQLite\ngame.db" as SQLite
+
+' ===== FRONTENDS → GATEWAY =====
+AdminF --> GW : HTTP
+ProfeF --> GW : HTTP / WS
+EstF --> GW : HTTP / WS
+
+' ===== GATEWAY → BACKENDS =====
+GW --> Auth : /api/auth/**
+GW --> AdminB : /api/admin/**
+GW --> ProfeB : /api/profesor/** /game/socket.io
+GW --> EstB : /api/estudiante/**
+GW --> Prompt : /tutor /socket.io /quiz
+
+' ===== BACKENDS → PostgreSQL =====
+Auth --> PG : fn_login(), usuarios
+AdminB --> PG : CRUD usuarios, materias, grados
+ProfeB --> PG : pruebas, partidas, respuestas
+EstB --> PG : consulta partidas, matrículas
+Prompt --> PG : tbl_t_retroalimentacion_llm
+
+' ===== BACKEND-TO-BACKEND (directo) =====
+ProfeB <--> EstB : juego en vivo\n(Socket.IO)
+ProfeB --> Prompt : persistir quizzes IA\n(POST /api/profesor/cuestionarios)
+EstB --> Prompt : tutor virtual\n(datos estudiante)
+Prompt --> Rag : consultar contexto\n(POST /api/rag/query)
+
+' ===== RAG → QDRANT =====
+Rag --> Qdrant : búsqueda vectorial\n(query_points)
+
+' ===== PROMPT → LLM =====
+Prompt --> LLM : generar respuestas\n(/completion)
+
+' ===== PROFESOR → SQLITE =====
+ProfeB --> SQLite : estado salas activas\n(game_rooms, game_players)
+
+@enduml

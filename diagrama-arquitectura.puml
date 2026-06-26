@@ -1,0 +1,114 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BorderThickness 2
+}
+skinparam arrow {
+  Thickness 2
+}
+
+' ---- ESTILOS POR CAPA ----
+skinparam rectangle<<front>> {
+  BorderColor #6A1B9A
+  BackgroundColor #F3E5F5
+  FontColor #4A148C
+}
+skinparam rectangle<<gw>> {
+  BorderColor #1565C0
+  BackgroundColor #E3F2FD
+  FontColor #0D47A1
+}
+skinparam rectangle<<backend>> {
+  BorderColor #E65100
+  BackgroundColor #FFF3E0
+  FontColor #BF360C
+}
+skinparam rectangle<<ia>> {
+  BorderColor #2E7D32
+  BackgroundColor #E8F5E9
+  FontColor #1B5E20
+}
+skinparam rectangle<<db>> {
+  BorderColor #37474F
+  BackgroundColor #ECEFF1
+  FontColor #212121
+  RoundCorner 5
+}
+
+' ============================================================
+' CAPA 1 — FRONTENDS (NAVEGADORES)
+' ============================================================
+rectangle "Admin Frontend\n:8001" as AdminF <<front>>
+rectangle "Profesor Frontend\n:8002" as ProfeF <<front>>
+rectangle "Estudiante Frontend\n:8003" as EstF <<front>>
+
+' ============================================================
+' CAPA 2 — GATEWAY
+' ============================================================
+rectangle "GATEWAY\nSpring Cloud Gateway\n:8085" as GW <<gw>>
+
+' ============================================================
+' CAPA 3 — BACKENDS
+' ============================================================
+rectangle "Auth MS\nJava / Spring Boot\n:8081" as Auth <<backend>>
+rectangle "Admin Back\nNode / Express\n:8002" as AdminB <<backend>>
+rectangle "Profesor Back\nNode / Express\n:8082" as ProfeB <<backend>>
+rectangle "Estudiante Back\nNode / Express\n:8003" as EstB <<backend>>
+rectangle "Prompting MS\nFlask / Socket.IO\n:8000" as Prompt <<backend>>
+
+' ============================================================
+' CAPA 4 — IA
+' ============================================================
+rectangle "RAG API\nFastAPI\n:8000" as Rag <<ia>>
+rectangle "llama.cpp / LLM\n:8080" as LLM <<ia>>
+
+' ============================================================
+' CAPA 5 — BASES DE DATOS
+' ============================================================
+rectangle "PostgreSQL\n:5432\nedu_llm (comun)" as PG <<db>>
+rectangle "Qdrant\n:6333\nrag_biologia" as Qdrant <<db>>
+rectangle "SQLite\ngame.db" as SQLite <<db>>
+
+' ============================================================
+' CONEXIONES
+' ============================================================
+
+' --- CAPA 1 → CAPA 2 ---
+AdminF --> GW : HTTP
+ProfeF --> GW : HTTP / WS
+EstF --> GW : HTTP / WS
+
+' --- CAPA 2 → CAPA 3 (Gateway enruta a backends) ---
+GW --> Auth : /api/auth/**
+GW --> AdminB : /api/admin/**
+GW --> ProfeB : /api/profesor/**\n/game/socket.io
+GW --> EstB : /api/estudiante/**
+GW --> Prompt : /tutor /socket.io\n/quiz /api/generate-quiz
+
+' --- CAPA 3 → CAPA 5 (backends a PostgreSQL) ---
+Auth --> PG : fn_login()
+AdminB --> PG : CRUD
+ProfeB --> PG : pruebas, partidas
+EstB --> PG : consultas
+Prompt --> PG : retroalimentación
+
+' --- CAPA 3 ↔ CAPA 3 (backend-to-backend directo) ---
+ProfeB <--> EstB : juego en vivo (Socket.IO)
+ProfeB --> Prompt : persistir quizzes
+EstB --> Prompt : tutor virtual
+
+' --- CAPA 3 → CAPA 4 (Prompting a servicios IA) ---
+Prompt --> Rag : POST /api/rag/query
+Prompt --> LLM : POST /completion
+
+' --- CAPA 4 → CAPA 5 (RAG a vectorial) ---
+Rag --> Qdrant : query_points
+
+' --- CAPA 3 → CAPA 5 (Profesor a SQLite local) ---
+ProfeB --> SQLite : game_rooms\ngame_players
+
+@enduml
